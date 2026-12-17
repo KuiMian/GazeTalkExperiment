@@ -29,7 +29,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if p in ("/", "", "/gazetalk.html", "/index.html"):
-            self.serve_file(os.path.join(BASE_DIR, "gazetalk.html"))
+            self.serve_file(os.path.join(BASE_DIR, "index.html"))
             return
 
         # 放行 /data/ 下的静态资源（JSON、图片等），与 Vercel 目录行为一致
