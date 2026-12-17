@@ -44054,7 +44054,7 @@ Exactly 12 items total, 3 of each type, in random order.`;
                 };
 
                 const state = {
-                  isRecording: true, // 打开网页即刻开始全程录制
+                  isRecording: false, // 打开网页即刻开始全程录制
                   hasExported: false, // 防止关闭瞬间重复触发两次下载
                   sessionId: `gz_long_${Date.now()}`,
                   startEpochMs: Date.now(),
@@ -44108,6 +44108,7 @@ Exactly 12 items total, 3 of each type, in random order.`;
                     console.log(`[GazeTelemetry] 已记录时间节点 (${stageName}):`, entry);
                   },
 
+
                   setControlSource(source) {
                     state.activeControlSource = source;
                     state.meta.activeControlSource = source;
@@ -44147,6 +44148,20 @@ Exactly 12 items total, 3 of each type, in random order.`;
                       aoiRect: payload.aoiRect || null,
                       dwellElapsedMs: payload.dwellElapsedMs ?? null,
                     });
+                  },
+                  startSession(initialMeta = {}) {
+                    const now = Date.now();
+                    state.sessionId = `gz_long_${now}`;
+                    state.startEpochMs = now;
+                    state.startIsoTime = new Date(now).toISOString();
+                    state.meta = { ...initialMeta };
+                    state.markers = [];
+                    state.gaze_stream = [];
+                    state.head_stream = [];
+                    state.dwell_event_stream = [];
+                    state.hasExported = false;
+                    state.isRecording = true;
+                    console.log(`[GazeTelemetry] 新实验已开始记录: ${state.sessionId}`);
                   },
 
                   finalizeAndExport(triggerReason = "session_end", extraMeta = {}) {
@@ -45464,7 +45479,7 @@ Exactly 12 items total, 3 of each type, in random order.`;
                   ]} />
                 );
               }
-              
+
               function ExpTaskBreakScreen({ nextTaskName, seconds = 3, onDone }) {
                 const [left, setLeft] = React.useState(seconds);
 
@@ -45618,7 +45633,7 @@ Exactly 12 items total, 3 of each type, in random order.`;
                 }
                 return a;
               }
-              function ExpImageQuestionScreen({ dataUrl = "./data/image_questions.json", inputType, onComplete, onExit }) {
+              function ExpImageQuestionScreen({ dataUrl = "./data/image_questions.json", inputType, onComplete, onExit, onTrialEnd }) {
                 const [questions, setQuestions] = React.useState([]);
                 const [loading, setLoading] = React.useState(true);
                 const [loadError, setLoadError] = React.useState(null);
@@ -45705,9 +45720,9 @@ Exactly 12 items total, 3 of each type, in random order.`;
 
                   const nextRecords = [...records, rec];
                   setRecords(nextRecords);
-
                   if (idx + 1 < questions.length) {
                     setIdx(idx + 1);
+                    onTrialEnd?.();
                   } else {
                     onComplete?.(nextRecords);
                   }
@@ -45878,7 +45893,7 @@ Exactly 12 items total, 3 of each type, in random order.`;
               }
 
 
-              function ExpTypingPracticeScreen({ dataUrl = "./data/typing_phrases.json", inputType, onComplete, onExit }) {
+              function ExpTypingPracticeScreen({ dataUrl = "./data/typing_phrases.json", inputType, onComplete, onExit, onTrialEnd }) {
                 const [phrases, setPhrases] = React.useState([]);
                 const [loading, setLoading] = React.useState(true);
                 const [loadError, setLoadError] = React.useState(null);
@@ -45984,6 +45999,7 @@ Exactly 12 items total, 3 of each type, in random order.`;
 
                   if (idx + 1 < phrases.length) {
                     setIdx(idx + 1);
+                    onTrialEnd?.();
                   } else {
                     onComplete?.(nextRecords);
                   }
@@ -47445,6 +47461,158 @@ Exactly 12 items total, 3 of each type, in random order.`;
                   sessionStartTs: null,
                   fatigueRecords: [],
                 });
+
+                // null 表示隐藏；非 null 时在当前画面正上方浮出 Finish 按钮
+                const [finishGate, setFinishGate] = React.useState(null);
+                // 例：{ nextScreen: "exp_fatigue_post", taskLabel: "typing" }
+                const [periodicFatigueOpen, setPeriodicFatigueOpen] = React.useState(false);
+                const fatigueCountRef = React.useRef(0);
+                const lastFatigueTsRef = React.useRef(null);
+                const fatigueDueRef = React.useRef(false); // 新增：到点标记，先不强弹
+
+                const FATIGUE_INTERVAL_MS = 5 * 1000;
+
+                React.useEffect(() => {
+                  const inTask = screen === "exp_task_image" || screen === "exp_task_typing";
+                  if (!inTask || periodicFatigueOpen || finishGate || fatigueDueRef.current) return;
+
+                  if (!lastFatigueTsRef.current) {
+                    lastFatigueTsRef.current = Date.now();
+                  }
+
+                  const elapsed = Date.now() - lastFatigueTsRef.current;
+                  const remaining = Math.max(0, FATIGUE_INTERVAL_MS - elapsed);
+
+                  const timer = setTimeout(() => {
+                    // 到点了只打标记，不打断当前题目
+                    fatigueDueRef.current = true;
+                    console.log("[Fatigue] 5分钟已到，将在当前题完成后弹出");
+                  }, remaining);
+
+                  return () => clearTimeout(timer);
+                }, [screen, periodicFatigueOpen, finishGate]);
+
+                // 给子任务调用：每答完一题（且不是最后一题）调一下
+                const handleTrialEnd = () => {
+                  if (!fatigueDueRef.current || finishGate) return;
+                  fatigueDueRef.current = false;
+                  setPeriodicFatigueOpen(true);
+                  window.GazeTelemetry?.logMarker?.("fatigue_periodic_shown", {
+                    screen,
+                    index: fatigueCountRef.current + 1,
+                  });
+                };
+
+                const triggerFinishOverlay = (nextScreen, taskLabel) => {
+                  setFinishGate({ nextScreen, taskLabel });
+                };
+
+                const handleOverlayFinishClick = async () => {
+                  if (!finishGate) return;
+                  const res = await runFinishPursuitGate();
+                  if (!res) return;
+
+                  if (res.passed) {
+                    window.GazeTelemetry?.logMarker?.("task_finish_pursuit_passed", {
+                      task: finishGate.taskLabel,
+                      direction: res.probeResult?.direction,
+                      lockRatio: res.probeResult?.lockRatio,
+                      durationMs: res.probeResult?.durationMs,
+                    });
+                    setExpMeta((m) => ({
+                      ...m,
+                      pursuitRecords: [...(m.pursuitRecords || []), res.probeResult],
+                    }));
+
+                    const target = finishGate.nextScreen;
+                    setFinishGate(null);
+                    setScreen(target); // Pursuit 通过后直接切入 fatigue
+                  }
+                  // 没通过的话按钮会自动弹回顶部居中，用户可以再点一次，画面不切
+                };
+
+                const periodicFatigueEl = periodicFatigueOpen ? (
+                  <div
+                    style={{
+                      position: "fixed",
+                      inset: 0,
+                      zIndex: 9985, // 低于 finishOverlayEl(9990) 和 pursuit 遮罩(9998)
+                      background: "#111827",
+                    }}
+                  >
+                    <ExpFatigueScreen2x2
+                      trigger={`periodic_${fatigueCountRef.current + 1}`}
+                      onComplete={(score) => {
+                        const idx = fatigueCountRef.current + 1;
+                        fatigueCountRef.current = idx;
+                        lastFatigueTsRef.current = Date.now();
+
+                        const entry = {
+                          trigger: `periodic_${idx}`,
+                          score,
+                          duringTask: screen === "exp_task_image" ? "image" : "typing",
+                          ts: Date.now(),
+                        };
+
+                        setExpMeta((m) => ({
+                          ...m,
+                          fatigueRecords: [...(m.fatigueRecords || []), entry],
+                        }));
+                        window.GazeTelemetry?.logMarker?.("fatigue_periodic_done", entry);
+                        setPeriodicFatigueOpen(false);
+                      }}
+                    />
+                  </div>
+                ) : null;
+
+                const finishOverlayEl = finishGate ? (
+                  <div
+                    style={{
+                      position: "fixed",
+                      inset: 0,
+                      zIndex: 9990, // 低于 runFinishPursuitGate 的 backdrop(9998) 和 ghostBtn(9999)
+                      background: "rgba(0, 0, 0, 0.35)", // 轻度压暗，提示底层已锁定（想完全透明可改成 "transparent"）
+                      pointerEvents: "auto", // 拦截所有点击与悬停，防止穿透到底层任务
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div
+                      style={{
+                        position: "fixed",
+                        top: "24px",
+                        left: "50%",
+                        transform: "translateX(-50%)",
+                        width: 360,
+                        height: 140,
+                        borderRadius: 16,
+                        boxShadow: "0 8px 24px rgba(0,0,0,0.45)",
+                      }}
+                    >
+                      <HomeDwellTile
+                        onClick={handleOverlayFinishClick}
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          borderRadius: 16,
+                          border: "2px solid #9ca3af",
+                          background: "rgba(31, 41, 55, 0.92)",
+                        }}
+                        contentStyle={{
+                          width: "100%",
+                          height: "100%",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <span style={{ fontSize: 56, fontWeight: "bold", color: "#ffffff" }}>
+                          Finish
+                        </span>
+                      </HomeDwellTile>
+                    </div>
+                  </div>
+                ) : null;
+
                 // 1) 输入姓名（暂用简单输入框占位置，下一步接回 AAC 界面）
                 if (screen === "exp_name") {
                   return (
@@ -47452,13 +47620,34 @@ Exactly 12 items total, 3 of each type, in random order.`;
                       embedded={true}
                       partnerText="Please type your name and press Send."
                       onSend={(name) => {
+                        fatigueCountRef.current = 0;
+                        lastFatigueTsRef.current = null;
+                        setPeriodicFatigueOpen(false);
+
                         const clean = name.trim();
-                        setExpMeta((m) => ({
-                          ...m,
-                          sessionId: m.sessionId || `sess_${Date.now()}`,
-                          sessionStartTs: m.sessionStartTs || Date.now(),
+                        const now = Date.now();
+                        const sessionId = `sess_${now}`;
+
+                        // 1. 清空上一轮的 expMeta，写入新一轮的姓名与 sessionId
+                        setExpMeta({
+                          sessionId,
+                          sessionStartTs: now,
                           participantName: clean,
-                        }));
+                          inputType: null,
+                          firstTask: null,
+                          secondTask: null,
+                          taskOrder: null,
+                          fatigueRecords: [],
+                          imageRecords: [],
+                          typingRecords: [],
+                        });
+
+                        // 2. 重置并开启遥测录制（清空旧流、hasExported=false、isRecording=true）
+                        window.GazeTelemetry?.startSession({
+                          participantName: clean,
+                          sessionId,
+                        });
+
                         setScreen("exp_input");
                       }}
                       onBack={goHome}
@@ -47561,45 +47750,54 @@ Exactly 12 items total, 3 of each type, in random order.`;
 
                 if (screen === "exp_task_image") {
                   return (
-                    <ExpImageQuestionScreen
-                      dataUrl="./data/image_questions.json"
-                      inputType={expMeta.inputType}
-                      onComplete={(iqRecords) => {
-                        setExpMeta((m) => ({
-                          ...m,
-                          imageRecords: iqRecords,
-                        }));
-                        if (expMeta.firstTask === "image") {
-                          setScreen("exp_task_break");
-                        } else {
-                          setScreen("exp_fatigue_post");
-                        }
-                      }}
-                      onExit={goHome}
-                    />
+                    <>
+                      <ExpImageQuestionScreen
+                        dataUrl="./data/image_questions.json"
+                        inputType={expMeta.inputType}
+                        onTrialEnd={handleTrialEnd}
+                        onComplete={(iqRecords) => {
+                          setExpMeta((m) => ({
+                            ...m,
+                            imageRecords: iqRecords,
+                          }));
+                          if (expMeta.firstTask === "image") {
+                            triggerFinishOverlay("exp_fatigue_mid", "image");
+                          } else {
+                            triggerFinishOverlay("exp_fatigue_post", "image");
+                          }
+                        }}
+                        onExit={goHome}
+                      />
+                      {periodicFatigueEl}
+                      {finishOverlayEl}
+                    </>
                   );
                 }
                 if (screen === "exp_task_typing") {
                   return (
-                    <ExpTypingPracticeScreen
-                      dataUrl="./data/typing_phrases.json"
-                      inputType={expMeta.inputType}
-                      onComplete={(tpRecords) => {
-                        setExpMeta((m) => ({
-                          ...m,
-                          typingRecords: tpRecords,
-                        }));
-                        if (expMeta.firstTask === "typing") {
-                          setScreen("exp_task_break");
-                        } else {
-                          setScreen("exp_fatigue_post");
-                        }
-                      }}
-                      onExit={goHome}
-                    />
+                    <>
+                      <ExpTypingPracticeScreen
+                        dataUrl="./data/typing_phrases.json"
+                        inputType={expMeta.inputType}
+                        onTrialEnd={handleTrialEnd}
+                        onComplete={(tpRecords) => {
+                          setExpMeta((m) => ({
+                            ...m,
+                            typingRecords: tpRecords,
+                          }));
+                          if (expMeta.firstTask === "typing") {
+                            triggerFinishOverlay("exp_fatigue_mid", "typing");
+                          } else {
+                            triggerFinishOverlay("exp_fatigue_post", "typing");
+                          }
+                        }}
+                        onExit={goHome}
+                      />
+                      {periodicFatigueEl}
+                      {finishOverlayEl}
+                    </>
                   );
                 }
-
                 if (screen === "exp_task_break") {
                   const nextIsImage = expMeta.secondTask === "image";
                   return (
@@ -47612,7 +47810,27 @@ Exactly 12 items total, 3 of each type, in random order.`;
                     />
                   );
                 }
-
+                if (screen === "exp_fatigue_mid") {
+                  return (
+                    <ExpFatigueScreen2x2
+                      trigger={`mid_${expMeta.firstTask || "task1"}`}
+                      onComplete={(score) => {
+                        const entry = {
+                          trigger: `mid_${expMeta.firstTask || "task1"}`,
+                          score,
+                          afterTask: expMeta.firstTask,
+                          ts: Date.now(),
+                        };
+                        setExpMeta((m) => ({
+                          ...m,
+                          fatigueRecords: [...(m.fatigueRecords || []), entry],
+                        }));
+                        window.GazeTelemetry?.logMarker?.("fatigue_mid", entry);
+                        setScreen("exp_task_break");
+                      }}
+                    />
+                  );
+                }
                 // 3) 前测疲劳度
                 if (screen === "exp_fatigue_pre") {
                   const handleExpFatiguePre = (level) => {
@@ -48065,7 +48283,7 @@ Exactly 12 items total, 3 of each type, in random order.`;
                 // 4. 构建贴近屏幕边缘的长方形闭合路径（以当前 Finish 按钮位置为起点）
                 const startX = rect.left;
                 const startY = rect.top;
-                const padX = Math.max(16, Math.min(startX, screenW - rect.right));
+                const padX = 16;
                 const padY = 16;
 
                 const minX = padX;
@@ -48076,20 +48294,20 @@ Exactly 12 items total, 3 of each type, in random order.`;
                 const clockwise = Math.random() > 0.5;
                 const waypoints = clockwise
                   ? [
-                    { x: startX, y: startY },
-                    { x: maxX, y: maxY },
-                    { x: minX, y: maxY },
-                    { x: minX, y: minY },
-                    { x: maxX, y: minY },
-                    { x: startX, y: startY }
+                    { x: startX, y: startY }, // 中上起点
+                    { x: maxX, y: minY },     // 沿顶边向右
+                    { x: maxX, y: maxY },     // 沿右边向下
+                    { x: minX, y: maxY },     // 沿底边向左
+                    { x: minX, y: minY },     // 沿左边向上
+                    { x: startX, y: startY }  // 回到起点
                   ]
                   : [
-                    { x: startX, y: startY },
-                    { x: maxX, y: minY },
-                    { x: minX, y: minY },
-                    { x: minX, y: maxY },
-                    { x: maxX, y: maxY },
-                    { x: startX, y: startY }
+                    { x: startX, y: startY }, // 中上起点
+                    { x: minX, y: minY },     // 沿顶边向左
+                    { x: minX, y: maxY },     // 沿左边向下
+                    { x: maxX, y: maxY },     // 沿底边向右
+                    { x: maxX, y: minY },     // 沿右边向上
+                    { x: startX, y: startY }  // 回到起点
                   ];
 
                 const segLengths = [];
