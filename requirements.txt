@@ -1,0 +1,10 @@
+# GazeTalk.AI — Python dependencies
+# server.py uses only Python standard library (urllib, http.server, json, os)
+# No external packages required to run the prototype.
+#
+# For local LLM experiments on DTU HPC (student project):
+# pip install flask        # serve.py Flask server for HPC inference
+# pip install torch        # for local model loading
+# pip install transformers # HuggingFace model loading
+# pip install peft         # LoRA fine-tuning (Hu et al. 2021)
+# pip install trl          # HuggingFace TRL for SFT

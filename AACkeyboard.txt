@@ -1,0 +1,346 @@
+const AACKeyboardGrid = ({ view, textValue, aiResponse, suggestions, letterSuggestions, dwellTime, onActivate, alphabetPage, isWaiting }) => {
+          const COLS = 5, ROWS = 4;
+          const alphabet = "abcdefghijklmnopqrstuvwxyz".split("");
+          const PAGE_SIZE = 15;
+          const totalPages = Math.ceil(alphabet.length / PAGE_SIZE);
+          const page = Math.min(Math.max(alphabetPage || 0, 0), totalPages - 1);
+          const pageLetters = alphabet.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+
+          const empty = (key) => <div key={key} className="gz-tile-empty" />;
+          const tile = (key, t) => <AACTile key={key} tile={t} onActivate={onActivate} dwellTime={dwellTime} />;
+
+          const renderWriting = () => {
+            const cells = [];
+            for (let row = 1; row <= ROWS; row++) {
+              for (let col = 1; col <= COLS; col++) {
+                const key = `w-${row}-${col}`;
+                if (row === 1 && col === 1) { cells.push(tile(key, { label: "Edit", type: "switch", action: { type: "switch_view", view: "edit_menu" } })); continue; }
+                if (row === 1 && col === 2) { cells.push(<AACTextArea key={key} value={textValue} aiResponse={aiResponse} isWaiting={isWaiting} />); continue; }
+                if (row === 1 && col === 3) continue;
+                if (row === 1 && col === 4) { cells.push(tile(key, { label: ".", action: { type: "enter_letter", value: "." } })); continue; }
+                if (row === 1 && col === 5) { const w = suggestions[0] || ""; cells.push(tile(key, { label: w, is_dynamic: true, action: { type: "insert_suggestion", value: w } })); continue; }
+                if (col === 1 && row === 2) { cells.push(tile(key, { label: "ABCD\u2026", type: "switch", action: { type: "switch_view", view: "Alphabet_V2" } })); continue; }
+                if (col === 1 && row === 3) { cells.push(tile(key, { label: "Space", action: { type: "enter_letter", value: " " } })); continue; }
+                if (col === 1 && row === 4) { cells.push(tile(key, { label: "DELETE", action: { type: "delete_letter" } })); continue; }
+                if (col === 5) { const w = suggestions[row - 1] || ""; cells.push(tile(key, { label: w, is_dynamic: true, action: { type: "insert_suggestion", value: w } })); continue; }
+                const letterIdx = (row - 2) * 3 + (col - 2);
+                const letter = letterSuggestions[letterIdx] || "";
+                cells.push(tile(key, { label: letter, action: { type: "insert_letter_suggestion", value: letter } }));
+              }
+            }
+            return cells;
+          };
+
+          const renderAlphabet = () => {
+            const cells = [];
+            let letterCount = 0;
+            for (let row = 1; row <= ROWS; row++) {
+              for (let col = 1; col <= COLS; col++) {
+                const key = `a-${row}-${col}`;
+                if (row === 1 && col === 1) { cells.push(tile(key, { label: "Back", type: "back", action: { type: "switch_view", view: "writing" } })); continue; }
+                if (row === 1 && col === 2) { cells.push(<AACTextArea key={key} value={textValue} aiResponse={aiResponse} isWaiting={isWaiting} />); continue; }
+                if (row === 1 && col === 3) continue;
+                if (row === 1 && col === 4) { cells.push(tile(key, { label: ".", action: { type: "enter_letter", value: "." } })); continue; }
+                if (row === 1 && col === 5) { cells.push(tile(key, { label: "Menu", type: "switch", action: { type: "switch_view", view: "writing" } })); continue; }
+                if (row === ROWS && col === COLS) {
+                  const isLast = page >= totalPages - 1;
+                  cells.push(tile(key, { label: isLast ? "\u2190" : "\u2192", type: "switch", action: { type: "switch_view", view: "Alphabet_V2", page: page + (isLast ? -1 : 1) } }));
+                  continue;
+                }
+                const letter = pageLetters[letterCount] || "";
+                letterCount++;
+                if (letter) { cells.push(tile(key, { label: letter, action: { type: "enter_letter", value: letter } })); }
+                else { cells.push(empty(key)); }
+              }
+            }
+            return cells;
+          };
+
+          const renderEditMenu = () => {
+            const cells = [];
+            for (let row = 1; row <= ROWS; row++) {
+              for (let col = 1; col <= COLS; col++) {
+                const key = `e-${row}-${col}`;
+                if (row === 1 && col === 1) { cells.push(tile(key, { label: "Back\nto Write", type: "back", action: { type: "switch_view", view: "writing" } })); continue; }
+                if (row === 1 && col === 2) { cells.push(<AACTextArea key={key} value={textValue} aiResponse={aiResponse} isWaiting={isWaiting} />); continue; }
+                if (row === 1 && col === 3) continue;
+                if (row === 1 && col === 4) { cells.push(tile(key, { label: "Back\nto Home", type: "switch", action: { type: "back_to_home" } })); continue; }
+                if (row === 1 && col === 5) { cells.push(tile(key, { label: "Send \u2192", type: "switch", action: { type: "send" } })); continue; }
+                if (row === 2 && col === 1) { cells.push(tile(key, { label: "Delete\nSentence", action: { type: "delete_sentence" } })); continue; }
+                if (row === 2 && col === 2) { cells.push(tile(key, { label: "Delete\nWord", action: { type: "delete_word" } })); continue; }
+                if (row === 2 && col === 3) { cells.push(tile(key, { label: "DELETE", action: { type: "delete_letter" } })); continue; }
+                if (row === 2 && col === 4) { cells.push(tile(key, { label: "Clear All", action: { type: "clear" } })); continue; }
+                if (row === 2 && col === 5) { cells.push(tile(key, { label: "\uD83D\uDD0A Speak", action: { type: "speak" } })); continue; }
+
+                if (row === 3 && col === 5) {
+                  cells.push(tile(key, {
+                    label: "Finish\nSession",
+                    // 不要传 type: "switch"，直接把 action 丢进去
+                    action: { type: "finish_session" }
+                  }));
+                  continue;
+                }
+
+                cells.push(empty(key));
+              }
+            }
+            return cells;
+          };
+
+          const gridClass = "gz-keyboard-grid " + (
+            view === "writing" ? "gz-writing-grid" :
+              view === "Alphabet_V2" ? "gz-alpha-grid" : "gz-edit-grid"
+          );
+
+          return (
+            <div className={gridClass}>
+              {view === "writing" && renderWriting()}
+              {view === "Alphabet_V2" && renderAlphabet()}
+              {view === "edit_menu" && renderEditMenu()}
+            </div>
+          );
+        };
+
+        function LorenzAAC({ onBack, topic, sessionParams, onSendSentence, onAnyKeyPress }) {
+          const [textValue, setTextValue] = React.useState("");
+          const [dwellTime, setDwellTime] = React.useState(2000);
+          const [view, setView] = React.useState("writing");
+          const [alphabetPage, setAlphabetPage] = React.useState(0);
+          const [suggestions, setSuggestions] = React.useState(["the", "and", "that", "of"]);
+          const [letterSugg, setLetterSugg] = React.useState(["e", "t", "a", "o", "i", "n", "s", "r", "h"]);
+          const [messages, setMessages] = React.useState([]);
+          const [isWaiting, setIsWaiting] = React.useState(false);
+          const [aiResponse, setAiResponse] = React.useState("");
+
+          // On mount — show and speak opening question if topic mode
+          React.useEffect(() => {
+            if (topic) {
+              const td = TOPICS[topic] || {};
+              const opening = td.q || ("Let's talk about " + topic + ".");
+              setAiResponse(opening);
+              gzSpeak(opening);
+            }
+          }, []);
+
+          // Update suggestions when text changes
+          React.useEffect(() => {
+            fetchGZSuggestions(textValue).then(({ words, letters }) => {
+              setSuggestions(words.length ? words : ["the", "and", "that", "of"]);
+              setLetterSugg(letters);
+            });
+          }, [textValue]);
+
+          // Build system prompt from topic + sessionParams
+          const buildSystem = () => {
+            const td = TOPICS[topic] || {};
+            const base = sessionParams?.systemPrompt || "";
+            return base || (
+              "You are a friendly aphasia communication assistant having a conversation about " + topic + ". " +
+              "The patient is communicating via AAC tiles. Keep replies short (1-2 sentences), warm, simple, and easy to understand. " +
+              "Never ask more than one question at a time."
+            );
+          };
+
+          const handleAction = React.useCallback((action) => {
+            if (onAnyKeyPress) onAnyKeyPress();
+
+            if (!action) return;
+            switch (action.type) {
+
+              case "enter_letter": {
+                const ch = action.value;
+                setTextValue(prev => {
+                  const p = gzCursorPos.value;
+                  const next = prev.slice(0, p) + ch + prev.slice(p);
+                  gzSetCursor(p + ch.length);
+                  return next;
+                });
+                break;
+              }
+
+              case "delete_letter": {
+                setTextValue(prev => {
+                  const p = gzCursorPos.value;
+                  if (p === 0) return prev;
+                  const next = prev.slice(0, p - 1) + prev.slice(p);
+                  gzSetCursor(Math.max(0, p - 1));
+                  return next;
+                });
+                break;
+              }
+
+              case "insert_suggestion": {
+                const word = action.value;
+                if (!word) break;
+                setTextValue(prev => {
+                  const p = gzCursorPos.value;
+                  let start = p;
+                  while (start > 0 && !/\s/.test(prev[start - 1])) start--;
+                  const next = prev.slice(0, start) + word + " " + prev.slice(p);
+                  gzSetCursor(start + word.length + 1);
+                  return next;
+                });
+                break;
+              }
+
+              case "insert_letter_suggestion": {
+                const ch = action.value;
+                if (!ch) break;
+                setTextValue(prev => {
+                  const p = gzCursorPos.value;
+                  const next = prev.slice(0, p) + ch + prev.slice(p);
+                  gzSetCursor(p + ch.length);
+                  return next;
+                });
+                break;
+              }
+
+              case "switch_view": {
+                setView(action.view);
+                if (action.page !== undefined) setAlphabetPage(action.page);
+                break;
+              }
+
+              case "speak": {
+                gzSpeak(textValue);
+                break;
+              }
+
+              case "send": {
+                if (!textValue.trim() || isWaiting) break;
+                const userText = textValue.trim();
+
+                if (onSendSentence) onSendSentence(userText);
+
+                const newMessages = [...messages, { role: "user", content: userText }];
+                setMessages(newMessages);
+                setTextValue("");
+                gzSetCursor(0);
+                setView("writing");
+                setIsWaiting(true);
+
+                // If topic mode, send to AI
+                if (topic) {
+                  fetch(window.GZ_API_BASE + "/api/chat", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      messages: newMessages,
+                      system: buildSystem(),
+                    }),
+                  })
+                    .then(r => r.json())
+                    .then(data => {
+                      const reply = data?.message?.content || data?.response || data?.content?.[0]?.text || "";
+                      if (reply) {
+                        setAiResponse(reply);
+                        setMessages(prev => [...prev, { role: "assistant", content: reply }]);
+                        gzSpeak(reply);
+                      }
+                    })
+                    .catch(() => { })
+                    .finally(() => setIsWaiting(false));
+                } else {
+                  // Write mode — just speak
+                  gzSpeak(userText);
+                  setIsWaiting(false);
+                }
+                break;
+              }
+
+              case "clear": {
+                setTextValue("");
+                gzSetCursor(0);
+                setView("writing");
+                break;
+              }
+
+              case "delete_sentence": {
+                setTextValue(prev => {
+                  const p = gzCursorPos.value;
+                  let start = p;
+                  while (start > 0 && !/[.!?]/.test(prev[start - 1])) start--;
+                  const next = prev.slice(0, start) + prev.slice(p);
+                  gzSetCursor(start);
+                  return next;
+                });
+                break;
+              }
+
+              case "delete_word": {
+                setTextValue(prev => {
+                  const p = gzCursorPos.value;
+                  let start = p;
+                  while (start > 0 && /\s/.test(prev[start - 1])) start--;
+                  while (start > 0 && !/\s/.test(prev[start - 1])) start--;
+                  const next = prev.slice(0, start) + prev.slice(p);
+                  gzSetCursor(start);
+                  return next;
+                });
+                break;
+              }
+
+              case "finish_session": {
+                const uncommitted = textValue.trim();
+                if (uncommitted) {
+                  sessionTranscriptRef.current.push(uncommitted);
+                  sessionMsgsRef.current += 1;
+                }
+
+                const durationMin = Math.round((Date.now() - sessionStartRef.current) / 60000 * 10) / 10 || 0.1;
+
+                const totalWords = sessionTranscriptRef.current.join(" ").split(/\s+/).filter(Boolean).length;
+                const avgWpm = durationMin > 0 ? Math.round((totalWords / durationMin) * 10) / 10 : null;
+
+                const kspc = totalCharsRef.current > 0
+                  ? Math.round((totalKeystrokesRef.current / totalCharsRef.current) * 100) / 100
+                  : null;
+
+                const errorData = typeof classifyErrors === "function"
+                  ? classifyErrors(sessionTranscriptRef.current, topic)
+                  : { impairment: {}, adaptation: {} };
+
+                if (onFinish) {
+                  onFinish({
+                    msgs: sessionMsgsRef.current,
+                    transcript: sessionTranscriptRef.current,
+                    cueHistory: [],
+                    wpm: avgWpm,
+                    kspc: kspc,
+                    inputMethod: "aac",
+                    sessionDuration: durationMin,
+                    withinSession: withinSessionRef.current,
+                    errors: errorData,
+                    correctionFrequency: deletionCountRef.current,
+                  });
+                }
+
+                if (onBack) onBack();
+                break;
+              }
+
+              case "back_to_home": { if (onBack) onBack(); break; }
+
+              default: break;
+
+            }
+          }, [textValue, isWaiting, messages, topic, onBack]);
+
+          return (
+            <div className="gz-aac-screen">
+              <div className="gz-grid-wrap">
+                <AACKeyboardGrid
+                  view={view}
+                  textValue={textValue}
+                  aiResponse={aiResponse}
+                  suggestions={suggestions}
+                  letterSuggestions={letterSugg}
+                  dwellTime={dwellTime}
+                  onActivate={handleAction}
+                  alphabetPage={alphabetPage}
+                  isWaiting={isWaiting}
+                />
+              </div>
+            </div>
+          );
+        }

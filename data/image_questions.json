@@ -1,0 +1,117 @@
+[
+  {
+    "id": "iq_001",
+    "category": "temperature",
+    "question": "Which one is colder?",
+    "options": [
+      {
+        "id": "iceberg",
+        "label": "Iceberg",
+        "img": "data/images/iceberg.png"
+      },
+      {
+        "id": "bread",
+        "label": "Bread",
+        "img": "data/images/bread.png"
+      },
+      {
+        "id": "shoes",
+        "label": "Shoes",
+        "img": "data/images/shoes.png"
+      }
+    ],
+    "answerId": "iceberg"
+  },
+  {
+    "id": "iq_002",
+    "category": "drinkable",
+    "question": "Which one can you drink?",
+    "options": [
+      {
+        "id": "cola",
+        "label": "Cola",
+        "img": "data/images/cola.png"
+      },
+      {
+        "id": "tire",
+        "label": "Tire",
+        "img": "data/images/tire.png"
+      },
+      {
+        "id": "flower",
+        "label": "Flower",
+        "img": "data/images/flower.png"
+      }
+    ],
+    "answerId": "cola"
+  },
+  {
+    "id": "iq_003",
+    "category": "usage",
+    "question": "Which one do you wear on your feet?",
+    "options": [
+      {
+        "id": "shoes",
+        "label": "Shoes",
+        "img": "data/images/shoes.png"
+      },
+      {
+        "id": "pineapple",
+        "label": "Pineapple",
+        "img": "data/images/pineapple.png"
+      },
+      {
+        "id": "cup",
+        "label": "Cup",
+        "img": "data/images/cup.png"
+      }
+    ],
+    "answerId": "shoes"
+  },
+  {
+    "id": "iq_004",
+    "category": "food",
+    "question": "Which one is a fruit?",
+    "options": [
+      {
+        "id": "pineapple",
+        "label": "Pineapple",
+        "img": "data/images/pineapple.png"
+      },
+      {
+        "id": "icecream",
+        "label": "Ice cream",
+        "img": "data/images/icecream.png"
+      },
+      {
+        "id": "tire",
+        "label": "Tire",
+        "img": "data/images/tire.png"
+      }
+    ],
+    "answerId": "pineapple"
+  },
+  {
+    "id": "iq_005",
+    "category": "nature",
+    "question": "Which one is a plant?",
+    "options": [
+      {
+        "id": "flower",
+        "label": "Flower",
+        "img": "data/images/flower.png"
+      },
+      {
+        "id": "bread",
+        "label": "Bread",
+        "img": "data/images/bread.png"
+      },
+      {
+        "id": "cola",
+        "label": "Cola",
+        "img": "data/images/cola.png"
+      }
+    ],
+    "answerId": "flower"
+  }
+]
